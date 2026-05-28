@@ -31,6 +31,8 @@ def main():
                         help="Skip vectorization, embed upscaled PNGs directly into PDF")
     parser.add_argument("--format", default="pdf", choices=["pdf", "jpg", "cbz"],
                         help="Output format: pdf, jpg, or cbz (default: pdf)")
+    parser.add_argument("--mode", default="normal", choices=["normal", "batch"],
+                        help="Processing mode: normal or batch (default: normal)")
     parser.add_argument("--compress-fmt", default="JPEG", choices=["JPEG", "WebP", "PNG"],
                         help="Compression format after upscale: JPEG, WebP, or PNG for no compression (default: JPEG)")
     parser.add_argument("--compress-q", type=int, default=85,
@@ -68,6 +70,7 @@ def main():
         compress_fmt=None if args.compress_fmt == "PNG" else args.compress_fmt,
         compress_q=args.compress_q,
         output_format=args.format,
+        mode=args.mode,
         keep_temp=args.keep_temp,
     )
 

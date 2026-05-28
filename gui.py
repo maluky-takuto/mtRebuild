@@ -34,6 +34,7 @@ class App:
         style = ttk.Style()
         style.theme_use("clam")
 
+        self._build_mode_section()
         self._build_input_section()
         self._build_output_section()
         self._build_steps_section()
@@ -43,6 +44,23 @@ class App:
         self._on_upscale_toggled()
         self._on_compress_toggled()
         self._on_vectorize_toggled()
+
+    def _build_mode_section(self):
+        frame = ttk.LabelFrame(self.root, text="模式", padding=8)
+        frame.pack(fill="x", padx=12, pady=(12, 2))
+
+        self.mode_var = tk.StringVar(value="normal")
+        ttk.Radiobutton(frame, text="普通模式（所有图片合并为一个输出）",
+                        variable=self.mode_var, value="normal",
+                        command=self._on_mode_changed).pack(anchor="w")
+        ttk.Radiobutton(frame, text="批量模式（逐个文件处理，分别输出）",
+                        variable=self.mode_var, value="batch",
+                        command=self._on_mode_changed).pack(anchor="w")
+
+    def _on_mode_changed(self):
+        input_path = self.input_var.get().strip()
+        if input_path:
+            self._auto_output(input_path)
 
     def _build_input_section(self):
         frame = ttk.LabelFrame(self.root, text="输入", padding=10)
@@ -218,20 +236,25 @@ class App:
     def _auto_output(self, input_path):
         p = Path(input_path)
         fmt = self.output_fmt_var.get()
-        if fmt == "JPG":
-            out = p.parent / f"{p.stem if not p.is_dir() else p.name}_repair"
+        is_batch = (self.mode_var.get() == "batch")
+        if is_batch or p.is_dir():
+            out = p.parent / f"{p.name if p.is_dir() else p.stem}_repair"
+        elif fmt == "JPG":
+            out = p.parent / f"{p.stem}_repair"
         elif fmt == "CBZ":
-            out = p.parent / f"{p.stem if not p.is_dir() else p.name}_repair.cbz"
+            out = p.parent / f"{p.stem}_repair.cbz"
         else:
-            if p.is_dir():
-                out = p.parent / f"{p.name}_repair.pdf"
-            else:
-                out = p.parent / f"{p.stem}_repair.pdf"
+            out = p.parent / f"{p.stem}_repair.pdf"
         self.output_var.set(str(out))
 
     def _browse_output(self):
         fmt = self.output_fmt_var.get()
-        if fmt == "JPG":
+        is_batch = (self.mode_var.get() == "batch")
+        if is_batch or (self.input_var.get().strip() and Path(self.input_var.get().strip()).is_dir()):
+            path = filedialog.askdirectory(title="选择输出目录")
+            if path:
+                self.output_var.set(path)
+        elif fmt == "JPG":
             path = filedialog.askdirectory(title="选择JPG输出目录")
             if path:
                 self.output_var.set(path)
@@ -307,6 +330,7 @@ class App:
                     compress_fmt=compress_fmt,
                     compress_q=self.compress_q_var.get(),
                     output_format=output_fmt,
+                    mode=self.mode_var.get(),
                     log=self._log_threadsafe,
                     progress_cb=_progress,
                 )

@@ -25,3 +25,14 @@ def find_files(directory, extensions):
         if f.suffix.lower() in extensions:
             files.append(str(f))
     return files
+
+
+def find_files_recursive(directory, extensions):
+    """Return list of (absolute_path, relative_parent_dir) for images in directory tree."""
+    results = []
+    base = Path(directory)
+    for f in sorted(base.rglob("*")):
+        if f.is_file() and f.suffix.lower() in extensions:
+            rel_parent = f.parent.relative_to(base)
+            results.append((str(f), str(rel_parent) if str(rel_parent) != "." else ""))
+    return results
