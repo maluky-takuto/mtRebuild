@@ -1,4 +1,7 @@
+import io
+import shutil
 import sys
+import zipfile
 from pathlib import Path
 
 from steps.pdf_extract import extract_pdf_to_images
@@ -23,8 +26,8 @@ def run_pipeline(input_path, output_path, *, model="digital-art-4x", scale=2,
         else:
             print(msg)
 
-    is_jpg = (output_format == "jpg")
-    if is_jpg:
+    is_raster_out = (output_format in ("jpg", "cbz"))
+    if is_raster_out:
         total = 1 + (not skip_upscale) + 1
     else:
         total = 1 + (not skip_upscale) + (2 if not skip_vectorize else 1)
@@ -46,13 +49,17 @@ def run_pipeline(input_path, output_path, *, model="digital-art-4x", scale=2,
             source_dir = str(Path(work_dir) / "extracted")
             extract_pdf_to_images(str(input_path), source_dir, dpi=dpi)
             _log(f"      从PDF提取了页面")
+        elif input_path.suffix.lower() == ".cbz":
+            source_dir = str(Path(work_dir) / "extracted")
+            ensure_dir(source_dir)
+            _extract_cbz(str(input_path), source_dir)
+            _log(f"      从CBZ提取了页面")
         elif input_path.is_dir():
             source_dir = str(input_path)
             _log(f"      使用目录中的图片")
         else:
             source_dir = str(Path(work_dir) / "extracted")
             ensure_dir(source_dir)
-            import shutil
             shutil.copy2(str(input_path), str(Path(source_dir) / input_path.name))
             _log(f"      加载图片: {input_path.name}")
 
@@ -83,7 +90,13 @@ def run_pipeline(input_path, output_path, *, model="digital-art-4x", scale=2,
             _log(f"      压缩完成")
 
         # Step 3: Output
-        if is_jpg:
+        if output_format == "cbz":
+            step += 1
+            _log(f"[{step}/{total}] 保存CBZ文件...")
+            _save_images_as_cbz(working_dir, str(output_path))
+            _log(f"      输出: {output_path}")
+            _progress()
+        elif is_raster_out:
             step += 1
             _log(f"[{step}/{total}] 保存JPG文件...")
             _save_images_as_jpg(working_dir, str(output_path))
@@ -158,3 +171,51 @@ def _save_images_as_jpg(input_dir, output_dir):
         img.save(out, "JPEG", quality=92, optimize=True)
         saved.append(out)
     return saved
+
+
+def _extract_cbz(cbz_path, output_dir):
+    """Extract images from a CBZ (ZIP) file to output_dir, flattening directory structure."""
+    with zipfile.ZipFile(cbz_path, "r") as zf:
+        entries = sorted(
+            [n for n in zf.namelist() if n.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))],
+            key=lambda n: n.casefold(),
+        )
+        used_names = set()
+        for name in entries:
+            zf.extract(name, output_dir)
+            extracted = Path(output_dir) / name
+            stem, suffix = extracted.stem, extracted.suffix
+            # Resolve duplicate filenames from different subdirectories
+            base = f"{stem}{suffix}"
+            counter = 1
+            while base.lower() in used_names:
+                base = f"{stem}_{counter}{suffix}"
+                counter += 1
+            used_names.add(base.lower())
+            target = Path(output_dir) / base
+            if extracted != target:
+                shutil.move(str(extracted), str(target))
+            # Remove leftover empty parent dirs
+            try:
+                extracted.parent.rmdir()
+            except OSError:
+                pass
+            # Also try grandparent (for deeply nested zip entries)
+            try:
+                extracted.parent.parent.rmdir()
+            except OSError:
+                pass
+
+
+def _save_images_as_cbz(input_dir, output_cbz):
+    """Package all images in input_dir into a CBZ (ZIP) file, converting to JPEG."""
+    from PIL import Image
+    with zipfile.ZipFile(output_cbz, "w", zipfile.ZIP_DEFLATED) as zf:
+        for p in sorted(Path(input_dir).iterdir()):
+            if p.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
+                continue
+            img = Image.open(p).convert("RGB")
+            buf = io.BytesIO()
+            img.save(buf, "JPEG", quality=90, optimize=True)
+            buf.seek(0)
+            zf.writestr(f"{p.stem}.jpg", buf.read())

@@ -29,8 +29,8 @@ def main():
                         help="Skip the upscaling step")
     parser.add_argument("--skip-vectorize", action="store_true",
                         help="Skip vectorization, embed upscaled PNGs directly into PDF")
-    parser.add_argument("--format", default="pdf", choices=["pdf", "jpg"],
-                        help="Output format: pdf or jpg (default: pdf)")
+    parser.add_argument("--format", default="pdf", choices=["pdf", "jpg", "cbz"],
+                        help="Output format: pdf, jpg, or cbz (default: pdf)")
     parser.add_argument("--compress-fmt", default="JPEG", choices=["JPEG", "WebP", "PNG"],
                         help="Compression format after upscale: JPEG, WebP, or PNG for no compression (default: JPEG)")
     parser.add_argument("--compress-q", type=int, default=85,
@@ -50,6 +50,8 @@ def main():
         stem = input_path.stem
         if args.format == "jpg":
             output = str(input_path.parent / f"{stem}_repair")
+        elif args.format == "cbz":
+            output = str(input_path.parent / f"{stem}_repair.cbz")
         else:
             output = str(input_path.parent / f"{stem}_repair.pdf")
 
@@ -62,7 +64,7 @@ def main():
         preset=args.preset,
         colormode=args.colormode,
         skip_upscale=args.skip_upscale,
-        skip_vectorize=args.skip_vectorize or args.format == "jpg",
+        skip_vectorize=args.skip_vectorize or args.format in ("jpg", "cbz"),
         compress_fmt=None if args.compress_fmt == "PNG" else args.compress_fmt,
         compress_q=args.compress_q,
         output_format=args.format,

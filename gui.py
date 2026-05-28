@@ -75,6 +75,8 @@ class App:
                         value="PDF", command=self._on_output_fmt_changed).pack(side="left", padx=4)
         ttk.Radiobutton(fmt_row, text="JPG", variable=self.output_fmt_var,
                         value="JPG", command=self._on_output_fmt_changed).pack(side="left", padx=4)
+        ttk.Radiobutton(fmt_row, text="CBZ", variable=self.output_fmt_var,
+                        value="CBZ", command=self._on_output_fmt_changed).pack(side="left", padx=4)
 
     def _build_steps_section(self):
         frame = ttk.LabelFrame(self.root, text="处理步骤", padding=10)
@@ -201,7 +203,7 @@ class App:
     def _browse_input_file(self):
         path = filedialog.askopenfilename(
             title="选择输入文件",
-            filetypes=[("支持的格式", "*.pdf *.png *.jpg *.jpeg *.webp"), ("所有文件", "*.*")],
+            filetypes=[("支持的格式", "*.pdf *.cbz *.png *.jpg *.jpeg *.webp"), ("所有文件", "*.*")],
         )
         if path:
             self.input_var.set(path)
@@ -215,8 +217,11 @@ class App:
 
     def _auto_output(self, input_path):
         p = Path(input_path)
-        if self.output_fmt_var.get() == "JPG":
+        fmt = self.output_fmt_var.get()
+        if fmt == "JPG":
             out = p.parent / f"{p.stem if not p.is_dir() else p.name}_repair"
+        elif fmt == "CBZ":
+            out = p.parent / f"{p.stem if not p.is_dir() else p.name}_repair.cbz"
         else:
             if p.is_dir():
                 out = p.parent / f"{p.name}_repair.pdf"
@@ -225,8 +230,17 @@ class App:
         self.output_var.set(str(out))
 
     def _browse_output(self):
-        if self.output_fmt_var.get() == "JPG":
+        fmt = self.output_fmt_var.get()
+        if fmt == "JPG":
             path = filedialog.askdirectory(title="选择JPG输出目录")
+            if path:
+                self.output_var.set(path)
+        elif fmt == "CBZ":
+            path = filedialog.asksaveasfilename(
+                title="保存CBZ到",
+                defaultextension=".cbz",
+                filetypes=[("CBZ漫画文件", "*.cbz")],
+            )
             if path:
                 self.output_var.set(path)
         else:
@@ -263,16 +277,6 @@ class App:
             messagebox.showwarning("提示", "请指定输出路径。")
             return
 
-        output_fmt = self.output_fmt_var.get().lower()
-        if output_fmt == "jpg":
-            if not self.upscale_var.get() and not self.compress_var.get():
-                messagebox.showwarning("提示", "JPG输出模式下请至少勾选放大或压缩。")
-                return
-        else:
-            if not self.upscale_var.get() and not self.compress_var.get() and not self.vectorize_var.get():
-                messagebox.showwarning("提示", "请至少勾选一个处理步骤。")
-                return
-
         self.run_btn.configure(state="disabled")
         self.progress.configure(mode="determinate", value=0)
         self.status_label.configure(text="运行中...")
@@ -283,6 +287,7 @@ class App:
         colormode = COLORMODES[self.colormode_var.get()]
         preset = None if self.preset_var.get() == "默认" else self.preset_var.get()
         compress_fmt = self.compress_fmt_var.get() if self.compress_var.get() else None
+        output_fmt = self.output_fmt_var.get().lower()
 
         def _progress(val):
             self.root.after(0, lambda: self.progress.configure(value=val))
@@ -298,7 +303,7 @@ class App:
                     preset=preset,
                     colormode=colormode,
                     skip_upscale=not self.upscale_var.get(),
-                    skip_vectorize=not self.vectorize_var.get() or output_fmt == "jpg",
+                    skip_vectorize=not self.vectorize_var.get() or output_fmt in ("jpg", "cbz"),
                     compress_fmt=compress_fmt,
                     compress_q=self.compress_q_var.get(),
                     output_format=output_fmt,
