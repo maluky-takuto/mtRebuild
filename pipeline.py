@@ -1,6 +1,7 @@
 import io
 import shutil
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -73,6 +74,7 @@ def _run_batch(files, output_dir, **kwargs):
 
     ensure_dir(output_dir)
     results = []
+    total_start = time.time()
     for f in files:
         stem = f.stem
         fmt = kwargs.get("output_format", "pdf")
@@ -82,11 +84,23 @@ def _run_batch(files, output_dir, **kwargs):
             out = str(Path(output_dir) / f"{stem}_repair.cbz")
         else:
             out = str(Path(output_dir) / f"{stem}_repair.pdf")
+
+        if Path(out).exists():
+            _log(f"-- 跳过: {f.name} (输出已存在) --")
+            continue
+
         _log(f"-- 处理: {f.name} --")
+        start = time.time()
         result = _run_single(str(f), out, **kwargs)
+        elapsed = time.time() - start
         if result:
             results.append(result)
-    _log(f"批量处理完成，共 {len(results)} 个文件。")
+            _log(f"  耗时: {elapsed:.1f}秒")
+    total_elapsed = time.time() - total_start
+    skipped = len(files) - len(results)
+    _log(f"批量处理完成，共 {len(results)} 个文件。"
+         + (f" 跳过 {skipped} 个已存在的文件。" if skipped else ""))
+    _log(f"总耗时: {total_elapsed:.1f}秒")
     return results[0] if results else None
 
 
